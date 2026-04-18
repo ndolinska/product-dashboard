@@ -1,0 +1,36 @@
+const express = require('express');
+const cors = require('cors');
+const os = require('os');
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+// Prosta pamięć podręczna w RAM na potrzeby demonstracji
+const items = [
+    { id: 1, name: 'Produkt A' },
+    { id: 2, name: 'Produkt B' }
+];
+
+app.get('/items', (req, res) => {
+    res.json(items);
+});
+
+app.post('/items', (req, res) => {
+    const newItem = {
+        id: items.length ? items[items.length - 1].id + 1 : 1,
+        name: req.body.name || 'Nowy produkt'
+    };
+    items.push(newItem);
+    res.status(201).json(newItem);
+});
+
+app.get('/stats', (req, res) => {
+    res.json({
+        totalItems: items.length,
+        backendInstance: os.hostname() // Zwraca ID kontenera
+    });
+});
+
+const PORT = 3000;
+app.listen(PORT, () => console.log(`Backend działa na porcie ${PORT}`));
