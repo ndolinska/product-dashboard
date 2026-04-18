@@ -51,9 +51,12 @@ const Stats = () => {
   if (!stats) return <p>Ładowanie statystyk...</p>;
   return (
     <div>
-      <h2>Statystyki</h2>
+      <h2>Statystyki Systemowe</h2>
       <p><strong>Liczba produktów:</strong> {stats.totalItems}</p>
-      <p><strong>Obsługujący backend (ID instancji):</strong> {stats.backendInstance}</p>
+      <p><strong>ID instancji backendu:</strong> {stats.backendInstance}</p>
+      <p><strong>Czas serwera:</strong> {new Date(stats.serverTime).toLocaleString()}</p>
+      <p><strong>Obsłużone żądania:</strong> {stats.totalRequests}</p>
+      <p><strong>Uptime kontenera:</strong> {Math.floor(stats.uptime)} sekund</p>
     </div>
   );
 };

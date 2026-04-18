@@ -6,11 +6,19 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Prosta pamięć podręczna w RAM na potrzeby demonstracji
 const items = [
     { id: 1, name: 'Produkt A' },
     { id: 2, name: 'Produkt B' }
 ];
+
+// Globalny licznik obsłużonych żądań
+let totalRequests = 0;
+
+// Middleware zliczający każde żądanie
+app.use((req, res, next) => {
+    totalRequests++;
+    next();
+});
 
 app.get('/items', (req, res) => {
     res.json(items);
@@ -25,11 +33,22 @@ app.post('/items', (req, res) => {
     res.status(201).json(newItem);
 });
 
+// NOWOŚĆ: Endpoint Healthcheck
+app.get('/health', (req, res) => {
+    res.json({
+        status: 'ok',
+        uptime: process.uptime()
+    });
+});
+
+// ZAKTUALIZOWANE: Endpoint Statystyk
 app.get('/stats', (req, res) => {
     res.json({
         totalItems: items.length,
-        // Dodane w 4.2 - Używamy zmiennej środowiskowej INSTANCE_ID, a awaryjnie hostname
-        backendInstance: process.env.INSTANCE_ID || os.hostname()
+        backendInstance: process.env.INSTANCE_ID || os.hostname(),
+        serverTime: new Date().toISOString(),
+        totalRequests: totalRequests,
+        uptime: process.uptime()
     });
 });
 
