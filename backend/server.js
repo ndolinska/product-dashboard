@@ -28,7 +28,8 @@ app.post('/items', (req, res) => {
 app.get('/stats', (req, res) => {
     res.json({
         totalItems: items.length,
-        backendInstance: os.hostname() // Zwraca ID kontenera
+        // Dodane w 4.2 - Używamy zmiennej środowiskowej INSTANCE_ID, a awaryjnie hostname
+        backendInstance: process.env.INSTANCE_ID || os.hostname()
     });
 });
 
