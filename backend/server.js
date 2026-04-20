@@ -52,5 +52,9 @@ app.get('/stats', (req, res) => {
     });
 });
 
-const PORT = 3000;
-app.listen(PORT, () => console.log(`Backend działa na porcie ${PORT}`));
+if (require.main === module) {
+    app.listen(PORT, () => console.log(`Backend działa na porcie ${PORT}`));
+}
+
+// Eksportujemy aplikację na potrzeby testów
+module.exports = app;
