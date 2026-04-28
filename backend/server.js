@@ -8,7 +8,6 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Konfiguracja PostgreSQL
 const pool = new Pool({
     host: process.env.DB_HOST || 'postgres',
     user: process.env.DB_USER || 'user',
@@ -17,7 +16,6 @@ const pool = new Pool({
     port: 5432,
 });
 
-// Automatyczne utworzenie tabeli przy starcie
 pool.query(`
     CREATE TABLE IF NOT EXISTS items (
         id SERIAL PRIMARY KEY,
@@ -25,7 +23,6 @@ pool.query(`
     )
 `).catch(err => console.error("Błąd tworzenia tabeli:", err));
 
-// Konfiguracja Redis
 const redisClient = redis.createClient({
     url: process.env.REDIS_URL || 'redis://redis:6379'
 });
@@ -38,7 +35,6 @@ app.use((req, res, next) => {
     next();
 });
 
-// Endpointy PostgreSQL
 app.get('/items', async (req, res) => {
     try {
         const result = await pool.query('SELECT * FROM items ORDER BY id ASC');
@@ -58,7 +54,6 @@ app.post('/items', async (req, res) => {
     }
 });
 
-// Endpoint Healthcheck z weryfikacją połączeń
 app.get('/health', async (req, res) => {
     let pgStatus = 'disconnected';
     let redisStatus = redisClient.isReady ? 'connected' : 'disconnected';
@@ -73,25 +68,18 @@ app.get('/health', async (req, res) => {
     res.json({
         status: 'ok',
         uptime: process.uptime(),
-        services: {
-            postgres: pgStatus,
-            redis: redisStatus
-        }
+        services: { postgres: pgStatus, redis: redisStatus }
     });
 });
 
-// Endpoint statystyk z wykorzystaniem Cache Redis
 app.get('/stats', async (req, res) => {
     try {
         const cachedStats = await redisClient.get('api_stats');
-        
-        // HIT: Zwracamy dane z Redis
         if (cachedStats) {
             res.setHeader('X-Cache', 'HIT');
             return res.json(JSON.parse(cachedStats));
         }
 
-        // MISS: Obliczamy dane z PostgreSQL
         const result = await pool.query('SELECT COUNT(*) FROM items');
         const stats = {
             totalItems: parseInt(result.rows[0].count),
@@ -101,9 +89,7 @@ app.get('/stats', async (req, res) => {
             uptime: process.uptime()
         };
 
-        // Zapisujemy do Redis z TTL 10 sekund
         await redisClient.set('api_stats', JSON.stringify(stats), { EX: 10 });
-
         res.setHeader('X-Cache', 'MISS');
         res.json(stats);
     } catch (err) {
