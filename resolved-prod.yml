@@ -1,0 +1,219 @@
+name: product-dashboard
+services:
+  backend_1:
+    build:
+      context: /mnt/c/Users/n_dol/chmurowe/product-dashboard/backend
+      dockerfile: Dockerfile
+    configs:
+      - source: app_config
+        target: /app/app.config.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: true
+      redis:
+        condition: service_healthy
+        required: true
+    deploy:
+      resources:
+        limits:
+          cpus: 0.5
+          memory: "536870912"
+    environment:
+      APP_VERSION: v2
+      BACKEND_PORT: "3000"
+      INSTANCE_ID: Backend-1
+      LOG_LEVEL: info
+      POSTGRES_DB: products
+      REDIS_URL: redis://redis:6379
+    image: dashboard-backend:latest
+    logging:
+      driver: json-file
+      options:
+        max-file: "3"
+        max-size: 10m
+    networks:
+      app-net: null
+      db-net: null
+      proxy-net: null
+    secrets:
+      - source: db_user
+        target: /run/secrets/db_user
+      - source: db_password
+        target: /run/secrets/db_password
+  backend_2:
+    build:
+      context: /mnt/c/Users/n_dol/chmurowe/product-dashboard/backend
+      dockerfile: Dockerfile
+    configs:
+      - source: app_config
+        target: /app/app.config.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: true
+      redis:
+        condition: service_healthy
+        required: true
+    deploy:
+      resources:
+        limits:
+          cpus: 0.5
+          memory: "536870912"
+    environment:
+      APP_VERSION: v2
+      BACKEND_PORT: "3000"
+      INSTANCE_ID: Backend-2
+      LOG_LEVEL: info
+      POSTGRES_DB: products
+      REDIS_URL: redis://redis:6379
+    image: dashboard-backend:latest
+    logging:
+      driver: json-file
+      options:
+        max-file: "3"
+        max-size: 10m
+    networks:
+      app-net: null
+      db-net: null
+      proxy-net: null
+    secrets:
+      - source: db_user
+        target: /run/secrets/db_user
+      - source: db_password
+        target: /run/secrets/db_password
+  nginx:
+    configs:
+      - source: nginx_config
+        target: /etc/nginx/nginx.conf
+    depends_on:
+      backend_1:
+        condition: service_started
+        required: true
+      backend_2:
+        condition: service_started
+        required: true
+    image: nginx:alpine
+    networks:
+      proxy-net: null
+    ports:
+      - mode: ingress
+        target: 80
+        published: "80"
+        protocol: tcp
+  postgres:
+    environment:
+      POSTGRES_DB: products
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_USER_FILE: /run/secrets/db_user
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -d $${POSTGRES_DB} -U $$(cat /run/secrets/db_user)
+      timeout: 5s
+      interval: 10s
+      retries: 5
+    image: postgres:15-alpine
+    networks:
+      db-net: null
+    secrets:
+      - source: db_user
+        target: /run/secrets/db_user
+      - source: db_password
+        target: /run/secrets/db_password
+    volumes:
+      - type: volume
+        source: postgres-data
+        target: /var/lib/postgresql/data
+        volume: {}
+  redis:
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - ping
+      timeout: 5s
+      interval: 10s
+      retries: 5
+    image: redis:7-alpine
+    networks:
+      app-net: null
+    volumes:
+      - type: volume
+        source: redis-data
+        target: /data
+        volume: {}
+  worker:
+    build:
+      context: /mnt/c/Users/n_dol/chmurowe/product-dashboard/worker
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: true
+      redis:
+        condition: service_healthy
+        required: true
+    deploy:
+      resources:
+        limits:
+          cpus: 0.5
+          memory: "536870912"
+    environment:
+      APP_VERSION: v2
+      BACKEND_PORT: "3000"
+      LOG_LEVEL: info
+      POSTGRES_DB: products
+      REDIS_URL: redis://redis:6379
+    image: dashboard-worker:latest
+    logging:
+      driver: json-file
+      options:
+        max-file: "3"
+        max-size: 10m
+    networks:
+      app-net: null
+      db-net: null
+    secrets:
+      - source: db_user
+        target: /run/secrets/db_user
+      - source: db_password
+        target: /run/secrets/db_password
+networks:
+  app-net:
+    name: product-dashboard_app-net
+    ipam:
+      config:
+        - subnet: 10.31.0.0/16
+          gateway: 10.31.0.1
+  db-net:
+    name: product-dashboard_db-net
+    ipam:
+      config:
+        - subnet: 10.32.0.0/16
+          gateway: 10.32.0.1
+  proxy-net:
+    name: product-dashboard_proxy-net
+    ipam:
+      config:
+        - subnet: 10.30.0.0/16
+          gateway: 10.30.0.1
+volumes:
+  postgres-data:
+    name: product-dashboard_postgres-data
+  redis-data:
+    name: product-dashboard_redis-data
+secrets:
+  db_password:
+    name: product-dashboard_db_password
+    file: /mnt/c/Users/n_dol/chmurowe/product-dashboard/secrets/db_password.txt
+  db_user:
+    name: product-dashboard_db_user
+    file: /mnt/c/Users/n_dol/chmurowe/product-dashboard/secrets/db_user.txt
+configs:
+  app_config:
+    name: product-dashboard_app_config
+    file: /mnt/c/Users/n_dol/chmurowe/product-dashboard/backend/app.config.json
+  nginx_config:
+    name: product-dashboard_nginx_config
+    file: /mnt/c/Users/n_dol/chmurowe/product-dashboard/frontend/nginx.conf

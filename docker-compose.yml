@@ -9,10 +9,10 @@ services:
       - db_user
       - db_password
     environment:
-      # Obraz Postgresa natywnie wspiera czytanie z plików dzięki dopiskowi _FILE
       POSTGRES_USER_FILE: /run/secrets/db_user
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password
-      POSTGRES_DB: ${POSTGRES_DB}
+      # Bezpiecznik: Compose wyrzuci błąd, jeśli nie ma tej zmiennej
+      POSTGRES_DB: ${POSTGRES_DB:?Ustaw POSTGRES_DB w pliku .env}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -d $${POSTGRES_DB} -U $$(cat /run/secrets/db_user)"]
       interval: 10s
@@ -32,9 +32,9 @@ services:
       retries: 5
 
   backend_1:
+    image: dashboard-backend:${APP_VERSION:-latest}
     build:
       context: ./backend
-      dockerfile: Dockerfile
     networks:
       - proxy-net
       - app-net
@@ -45,10 +45,16 @@ services:
     configs:
       - source: app_config
         target: /app/app.config.json
+    env_file:
+      - path: .env.common
+        required: true
+      - path: .env.local
+        required: false
     environment:
       - BACKEND_PORT=${BACKEND_PORT}
-      - POSTGRES_DB=${POSTGRES_DB}
-      - REDIS_URL=${REDIS_URL}
+      - POSTGRES_DB=${POSTGRES_DB:?Ustaw POSTGRES_DB w pliku .env}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
       - INSTANCE_ID=Backend-1
     depends_on:
       postgres:
@@ -57,6 +63,7 @@ services:
         condition: service_healthy
 
   backend_2:
+    image: dashboard-backend:${APP_VERSION:-latest}
     build:
       context: ./backend
     networks:
@@ -69,10 +76,16 @@ services:
     configs:
       - source: app_config
         target: /app/app.config.json
+    env_file:
+      - path: .env.common
+        required: true
+      - path: .env.local
+        required: false
     environment:
       - BACKEND_PORT=${BACKEND_PORT}
-      - POSTGRES_DB=${POSTGRES_DB}
-      - REDIS_URL=${REDIS_URL}
+      - POSTGRES_DB=${POSTGRES_DB:?Ustaw POSTGRES_DB w pliku .env}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
       - INSTANCE_ID=Backend-2
     depends_on:
       postgres:
@@ -81,6 +94,7 @@ services:
         condition: service_healthy
 
   worker:
+    image: dashboard-worker:${APP_VERSION:-latest}
     build:
       context: ./worker
     networks:
@@ -89,9 +103,15 @@ services:
     secrets:
       - db_user
       - db_password
+    env_file:
+      - path: .env.common
+        required: true
+      - path: .env.local
+        required: false
     environment:
-      - POSTGRES_DB=${POSTGRES_DB}
-      - REDIS_URL=${REDIS_URL}
+      - POSTGRES_DB=${POSTGRES_DB:?Ustaw POSTGRES_DB w pliku .env}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
     depends_on:
       postgres:
         condition: service_healthy
@@ -99,10 +119,7 @@ services:
         condition: service_healthy
 
   nginx:
-    # Do celów zadania korzystamy ze standardowego Nginxa z wstrzykniętym configiem
     image: nginx:alpine
-    ports:
-      - "80:80"
     networks:
       - proxy-net
     configs:
@@ -114,16 +131,37 @@ services:
       backend_2:
         condition: service_started
 
+  # === PROFILE USŁUG ===
   adminer:
     image: adminer:latest
+    profiles: ["debug"]
     ports:
       - "8080:8080"
     networks:
       - db-net
 
-# ==========================================
-# DEKLARACJE NAJWYŻSZEGO POZIOMU (TOP-LEVEL)
-# ==========================================
+  pgadmin:
+    image: dpage/pgadmin4
+    profiles: ["debug"]
+    ports:
+      - "5050:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: "admin@admin.com"
+      PGADMIN_DEFAULT_PASSWORD: "admin"
+    networks:
+      - db-net
+
+  db-migrator:
+    image: alpine
+    profiles: ["migrate"]
+    restart: "no"
+    networks:
+      - db-net
+    command: ["echo", "Wykonywanie migracji bazy danych... Zakończono pomyślnie!"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 networks:
   proxy-net:
     ipam:
